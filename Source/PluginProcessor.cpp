@@ -1,11 +1,11 @@
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "shared/EffectSettings.h"
 #include <BinaryData.h>
+#include <webview_editor/webview_editor.h>
 
-#if PLUGIN_WEBVIEW_EDITOR
- #include <webview_editor/webview_editor.h>
-#endif
+// As EDITOR_WIDTH and EDITOR_HEIGHT in ui/src/Editor.tsx
+static constexpr int editorWidth = 440;
+static constexpr int editorHeight = 312;
 
 //==============================================================================
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -32,7 +32,7 @@ PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
     config.author        = JucePlugin_Manufacturer;
     config.formatVersion = Parameters::versionHint;
 
-    // Factory presets are embedded from Assets/Presets alongside the font
+    // Factory presets are embedded from Assets/Presets
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
     {
         const auto* resource = BinaryData::namedResourceList[i];
@@ -208,18 +208,16 @@ updates::UpdateCheck& AudioPluginAudioProcessor::getUpdateCheck()
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-   #if PLUGIN_WEBVIEW_EDITOR
     return new WebViewEditor (*this, { .specs = ParameterSpecs::all,
                                        .parameters = apvts,
                                        .presets = &presetManager,
                                        .meter = &outputMeter,
                                        .activation = requiresActivation ? &getActivation() : nullptr,
                                        .updates = &getUpdateCheck(),
-                                       .width = AudioPluginAudioProcessorEditor::width,
-                                       .height = AudioPluginAudioProcessorEditor::height });
-   #else
-    return new AudioPluginAudioProcessorEditor (*this);
-   #endif
+                                       .width = editorWidth,
+                                       .height = editorHeight,
+                                       // --color-background in ui/src/styles.css
+                                       .background = juce::Colour (0xff0d0916) });
 }
 
 //==============================================================================

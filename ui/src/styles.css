@@ -1,14 +1,17 @@
-/* LookAndFeel_V4's dark colour scheme */
+/* samplerealm.com's colours: its dark purple, lit in its purple and pink */
 @theme static {
-  --color-background: #323e44;
-  --color-widget: #263238;
-  --color-line: #8e989b;
-  --color-fg: #ffffff;
-  --color-thumb: #42a2c8;
-  --color-clip: #ff3d4a;
+  --color-background: #0d0916;
+  --color-widget: #1a1530;
+  --color-line: #4b2f7d;
+  --color-fg: #f3f4f6;
+  --color-thumb: #a855f7;
+  --color-accent: #ec4899;
+  --color-clip: #ef4444;
 
-  /* For the shared header and overlays, as the native colour IDs in CustomLookAndFeel */
-  --color-header: var(--color-widget);
+  /* For the shared header and overlays */
+  --color-header: color-mix(in oklab, var(--color-widget) 55%, transparent);
+  --color-meter-background: #15101f;
+  --color-menu: #15101f;
   --color-title: var(--color-fg);
   --color-activation: var(--color-widget);
   --color-activation-outline: var(--color-line);

@@ -8,35 +8,29 @@ A JUCE audio plugin template for creating VST3, AU, and Standalone audio plugins
 - Builds on macOS and Windows with the same preset commands
 - Modern C++23
 - Automatic JUCE dependency management via CPM
-- Binary asset support
 - Plugin validation via pluginval, wired up as CTest tests
 - Unit tests with Catch2, run through CTest alongside pluginval
 - One parameter list, `Source/shared/ParameterSpecs.h`, read by the plugin, the wasm engine and the web UI
-- A playable web demo: the DSP built as WebAssembly, with a React copy of the editor
-- An optional WebView editor, the same React editor inside the plugin
+- One editor, written in React in `ui/`: shown by the plugin in a WebView, and by the web demo
+- A playable web demo: the DSP built as WebAssembly, with the same editor
 - A manual, `Assets/Manual.md`, shown inside the editor and the demo
 
 
 ## Adding Assets
 
-Files in `Assets/` are embedded as `BinaryData` (reconfigure after adding one):
-
-```cpp
-#include <BinaryData.h>
-
-auto image = juce::ImageCache::getFromMemory (BinaryData::your_image_png, BinaryData::your_image_pngSize);
-```
+- Factory presets in `Assets/Presets/` are embedded in the plugin as `BinaryData` (reconfigure after adding one).
+- Anything the editor shows, such as an image or a font, is imported by `ui/src/`.
 
 ## Manual
 
-`Assets/Manual.md` is what **... → Manual** shows, in the native editor, the WebView editor and the
-demo. Each plugin writes its own. Only this much Markdown is read:
+`Assets/Manual.md` is what **... → Manual** shows, in the plugin and the demo. Each plugin writes
+its own. Only this much Markdown is read:
 
 - `# ` heading, `## ` subheading, `- ` bullet
 - Any other line is text, joined to the paragraph or bullet above until a blank line
 - No inline formatting, links or images
 
-SampleRealm-Modules' `editor/Manual.cpp` and `web/editor/manual.ts` parse it.
+SampleRealm-Modules' `web/editor/manual.ts` parses it.
 
 ## Prerequisites
 
@@ -45,6 +39,12 @@ SampleRealm-Modules' `editor/Manual.cpp` and `web/editor/manual.ts` parse it.
   - **macOS**: Xcode or its Command Line Tools (the `xcode` preset needs the full Xcode app)
   - **Windows**: Visual Studio 2022 or later with the "Desktop development with C++" workload
 - Git (for downloading JUCE)
+- Node 24+, which builds the editor into the plugin
+- **Windows**: Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
+  ```powershell
+  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
+  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
+  ```
 
 ## Commands
 
@@ -59,7 +59,6 @@ Each workflow configures, builds and, for tests, runs in one go.
 | Run the unit tests against a Release build | `cmake --workflow --preset unit-release` |
 | Run the unit tests and pluginval | `cmake --workflow --preset test` |
 | Run all tests against a Release build | `cmake --workflow --preset test-release` |
-| Build the plugin with the WebView editor (Release) | `cmake --workflow --preset webview` |
 | Launch the Standalone app (Debug) | `cmake --build --preset run` |
 | Install the plugin for your DAW: **macOS** | Automatic on every build |
 | Install the plugin for your DAW: **Windows** | `cmake --build --preset install-windows`, from an administrator prompt |
@@ -85,7 +84,8 @@ ctest --preset debug                            # test
    into `.cpm-cache/`, shared by every preset and by `wasm/`
    (configure with `-DENABLE_PLUGINVAL=OFF -DENABLE_UNIT_TESTS=OFF` to fetch only JUCE).
    A build folder made before the cache needs its `_deps/juce-*` removed first
-2. **Every build**: Compiles your plugin in the selected configuration
+2. **Every build**: Builds `ui/` into the plugin (`npm ci` the first time), and compiles your
+   plugin in the selected configuration
 3. **macOS only, by default**: Installs plugins to system directories
    (see [System Installation](#system-installation))
 
@@ -133,34 +133,28 @@ extra test; enable it with `-DPLUGINVAL_VST3_VALIDATOR=ON`.
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows
-and runs the unit tests and pluginval. It runs on every push to `main`, or by hand:
+and runs the unit tests and pluginval, which opens the editor. It runs on every push to `main`, or by hand:
 **Actions → CI → Run workflow** on GitHub, or `gh workflow run ci.yml`.
 
 Each run's page lists the plugins under **Artifacts** for 30 days: `JuceStarter-macOS.tar.gz` (VST3
 and AU) and `JuceStarter-Windows.tar.gz` (VST3). They are unsigned.
 
-## Web Demo and WebView Editor
+## Editor and Web Demo
 
-Needs Emscripten (`brew install emscripten`) and Node 24+.
+The demo needs Emscripten (`brew install emscripten`).
 
 | Task | Command |
 |---|---|
 | Build and test the demo (engine and UI tests) | `cd wasm && cmake --workflow --preset wasm` |
-| Serve the demo with live reload at http://localhost:8099 | `cd webui && npm run serve` |
-| Typecheck and test the UI on their own | `cd webui && npm run typecheck && npm test` |
-| Build the plugin with the WebView editor | `cmake --workflow --preset webview` |
+| Serve the demo with live reload at http://localhost:8099 | `cd ui && npm run serve` |
+| Typecheck and test the UI on their own | `cd ui && npm run typecheck && npm test` |
 
 - The demo builds to `wasm/build-wasm/<company>-<project>-<version>/`, named from `COMPANY_NAME`
   (one word), `project()` and `VERSION` in `CMakeLists.txt`. Upload that folder; the site embeds its `index.html` in an iframe.
   [`wasm.yml`](.github/workflows/wasm.yml) builds the same folder on GitHub as an artifact of that name, on every push to `main` or by hand.
-- The demo's input is made by `webui/src/demo/loop.ts`. For a recording, add it to
-  `webui/public/demo/` as AAC (`.m4a`) so Safari can decode it, and decode it in `startAudio`.
-- The `webview` build installs over the native one; run the `release` workflow to switch back.
-- **Windows**: the `webview` build needs Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
-  ```powershell
-  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
-  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
-  ```
+- The demo's input is made by `ui/src/demo/loop.ts`. For a recording, add it to
+  `ui/public/demo/` as AAC (`.m4a`) so Safari can decode it, and decode it in `startAudio`.
+- The plugin's editor is `ui/src/Editor.tsx`. Serve the demo to work on it; a plugin build embeds it.
 - The wasm build patches JUCE (`cmake/patches/juce-wasm.patch` in SampleRealm-Modules) until JUCE fixes its wasm support.
 
 ## Plugin Locations
@@ -247,11 +241,11 @@ as `https://example.com/plugins/example`. It is read and remembered like `LICENC
 
 The licensing code, the web demo's shell and its build come from
 [SampleRealm-Modules](https://github.com/nmorgan94/SampleRealm-Modules). One line in
-`webui/package.json` says which copy the plugin, wasm and web builds all use:
+`ui/package.json` says which copy the plugin, wasm and web builds all use:
 
 ```json
 "@samplerealm/modules": "github:nmorgan94/SampleRealm-Modules#<full commit id>"
 "@samplerealm/modules": "file:../../SampleRealm-Modules"
 ```
 
-The first is what's committed; the second uses a local folder. Run `npm install` in `webui/` after changing it.
+The first is what's committed; the second uses a local folder. Run `npm install` in `ui/` after changing it.

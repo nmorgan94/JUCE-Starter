@@ -1,20 +1,23 @@
-// Mirrors AudioPluginAudioProcessorEditor::resized()
+// The editor, in the plugin's WebView and in the demo
 import { memo, useState } from 'react';
 import { ActivationBar } from '@samplerealm/modules/editor/ActivationBar.tsx';
 import { EditorRootContext } from '@samplerealm/modules/editor/editorRoot.ts';
 import { HeaderBar, type HeaderLayout } from '@samplerealm/modules/editor/HeaderBar.tsx';
-import { LabeledSlider } from '@samplerealm/modules/editor/LabeledSlider.tsx';
-import { centred } from '@samplerealm/modules/editor/layout.ts';
+import { LabeledSlider, rotaryRadius } from '@samplerealm/modules/editor/LabeledSlider.tsx';
+import { centred, layOutAboveLabel } from '@samplerealm/modules/editor/layout.ts';
 import { LevelMeter, PREFERRED_WIDTH } from '@samplerealm/modules/editor/LevelMeter.tsx';
 import { useManual } from '@samplerealm/modules/editor/ManualOverlay.tsx';
 import { usePrompt } from '@samplerealm/modules/editor/PromptOverlay.tsx';
 import manualText from '../../Assets/Manual.md?raw';
+import { Backdrop } from './Backdrop.tsx';
 import type { PluginBackend } from './backend.ts';
+import { LevelRipples } from './LevelRipples.tsx';
+import { OrbKnob } from './OrbKnob.tsx';
 
+// As editorWidth and editorHeight in PluginProcessor.cpp
 export const EDITOR_WIDTH = 440;
 export const EDITOR_HEIGHT = 312;
 
-// AudioPluginAudioProcessorEditor::headerLayout
 const HEADER_LAYOUT: HeaderLayout = {
   height: 44,
   edge: 12,
@@ -33,6 +36,11 @@ const KNOB_AREA = { width: 140, height: 190 };
 const knobLeft = centred(EDITOR_WIDTH, KNOB_AREA.width);
 const knobTop = centred(CONTENT_HEIGHT, KNOB_AREA.height);
 
+const knob = layOutAboveLabel(KNOB_AREA.width, KNOB_AREA.height).control;
+const knobCentre = { left: knobLeft + knob.left + knob.width / 2, top: knobTop + knob.top + knob.height / 2 };
+// As far as the nearer of the content's top and bottom
+const RIPPLES_SIZE = 2 * Math.min(knobCentre.top, CONTENT_HEIGHT - knobCentre.top);
+
 export const Editor = memo(function Editor({ backend }: { backend: PluginBackend }) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const { prompt, overlay } = usePrompt();
@@ -41,9 +49,21 @@ export const Editor = memo(function Editor({ backend }: { backend: PluginBackend
   return (
     <EditorRootContext.Provider value={root}>
       <div ref={setRoot} className="relative bg-background" style={{ width: EDITOR_WIDTH, height: EDITOR_HEIGHT }}>
+        <Backdrop width={EDITOR_WIDTH} height={EDITOR_HEIGHT} />
         <div className="absolute inset-x-0" style={{ top: HEADER_LAYOUT.height, height: CONTENT_HEIGHT }}>
+          <div className="absolute -translate-1/2" style={knobCentre}>
+            <LevelRipples backend={backend} size={RIPPLES_SIZE} knobRadius={rotaryRadius(knob.width, knob.height)} />
+          </div>
           <div className="absolute" style={{ left: knobLeft, top: knobTop }}>
-            <LabeledSlider backend={backend} id="masterGain" label="GAIN" width={KNOB_AREA.width} height={KNOB_AREA.height} />
+            <LabeledSlider
+              backend={backend}
+              id="masterGain"
+              label="GAIN"
+              width={KNOB_AREA.width}
+              height={KNOB_AREA.height}
+              rotary={OrbKnob}
+              labelClassName="tracking-[0.25em] text-fg/75"
+            />
           </div>
         </div>
         <HeaderBar
