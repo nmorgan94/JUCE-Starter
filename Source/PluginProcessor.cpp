@@ -27,7 +27,7 @@ AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
 PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
 {
     PresetManager::Config config;
-    config.fileExtension = ".srstarter";
+    config.fileExtension = PLUGIN_PRESET_EXTENSION;
     config.userDirectory = PresetManager::getDefaultUserDirectory (JucePlugin_Manufacturer, JucePlugin_Name);
     config.author        = JucePlugin_Manufacturer;
     config.formatVersion = Parameters::versionHint;
@@ -37,7 +37,7 @@ PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
     {
         const auto* resource = BinaryData::namedResourceList[i];
 
-        if (! juce::String (BinaryData::getNamedResourceOriginalFilename (resource)).endsWithIgnoreCase (config.fileExtension))
+        if (! juce::String (BinaryData::originalFilenames[i]).endsWithIgnoreCase (config.fileExtension))
             continue;
 
         int size = 0;
@@ -119,6 +119,10 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     juce::ignoreUnused (samplesPerBlock);
     effect.prepare (sampleRate);
+
+   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+    licence.prepare (sampleRate);
+   #endif
 }
 
 void AudioPluginAudioProcessor::numChannelsChanged()
@@ -181,6 +185,10 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     effect.process (buffer, Transport::from (getPlayHead()));
 
+   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+    licence.process (buffer);
+   #endif
+
     outputMeter.process (buffer);
 }
 
@@ -190,6 +198,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
     return true; // (change this to false if you choose to not supply an editor)
 }
 
+#if JUCE_MODULE_AVAILABLE_activation
 licensing::Activation& AudioPluginAudioProcessor::getActivation()
 {
     if (activation == nullptr)
@@ -197,7 +206,9 @@ licensing::Activation& AudioPluginAudioProcessor::getActivation()
 
     return *activation;
 }
+#endif
 
+#if JUCE_MODULE_AVAILABLE_updates
 updates::UpdateCheck& AudioPluginAudioProcessor::getUpdateCheck()
 {
     if (updateCheck == nullptr)
@@ -205,19 +216,32 @@ updates::UpdateCheck& AudioPluginAudioProcessor::getUpdateCheck()
 
     return *updateCheck;
 }
+#endif
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-    return new WebViewEditor (*this, { .specs = ParameterSpecs::all,
-                                       .parameters = apvts,
-                                       .presets = &presetManager,
-                                       .meter = &outputMeter,
-                                       .activation = requiresActivation ? &getActivation() : nullptr,
-                                       .updates = &getUpdateCheck(),
-                                       .width = editorWidth,
-                                       .height = editorHeight,
-                                       // --color-background in ui/src/styles.css
-                                       .background = juce::Colour (0xff0d0916) });
+    WebViewEditor::Plugin plugin { .specs = ParameterSpecs::all,
+                                   .parameters = apvts,
+                                   .presets = &presetManager,
+                                   .meter = &outputMeter,
+                                   .width = editorWidth,
+                                   .height = editorHeight,
+                                   // --color-background in ui/src/styles.css
+                                   .background = juce::Colour (0xff0d0916) };
+
+   #if JUCE_MODULE_AVAILABLE_activation
+    plugin.activation = &getActivation();
+   #endif
+
+   #if JUCE_MODULE_AVAILABLE_updates
+    plugin.updates = &getUpdateCheck();
+   #endif
+
+   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+    licence.addTo (plugin);
+   #endif
+
+    return new WebViewEditor (*this, plugin);
 }
 
 //==============================================================================

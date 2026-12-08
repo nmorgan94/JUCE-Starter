@@ -41,7 +41,13 @@ const knobCentre = { left: knobLeft + knob.left + knob.width / 2, top: knobTop +
 // As far as the nearer of the content's top and bottom
 const RIPPLES_SIZE = 2 * Math.min(knobCentre.top, CONTENT_HEIGHT - knobCentre.top);
 
-export const Editor = memo(function Editor({ backend }: { backend: PluginBackend }) {
+interface EditorProps {
+  backend: PluginBackend;
+  // Only in a plugin licensed by Moonbase: shows its panel in place of the page
+  showLicence?: () => void;
+}
+
+export const Editor = memo(function Editor({ backend, showLicence }: EditorProps) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const { prompt, overlay } = usePrompt();
   const manual = useManual(manualText);
@@ -74,6 +80,7 @@ export const Editor = memo(function Editor({ backend }: { backend: PluginBackend
           prompt={prompt}
           showManual={manual.showManual}
           meter={({ left, top, width, height }) => <LevelMeter backend={backend} x={left} y={top} width={width} height={height} />}
+          ownMenuItems={showLicence && (() => [{ kind: 'item', label: 'Licence', onSelect: showLicence }])}
         />
         {backend.activation && <ActivationBar activation={backend.activation} width={EDITOR_WIDTH} prompt={prompt} />}
         {overlay}

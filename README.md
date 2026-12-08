@@ -132,11 +132,11 @@ extra test; enable it with `-DPLUGINVAL_VST3_VALIDATOR=ON`.
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows
-and runs the unit tests and pluginval, which opens the editor. It runs on every push to `main`, or by hand:
-**Actions → CI → Run workflow** on GitHub, or `gh workflow run ci.yml`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows,
+once for each `PLUGIN_LICENSING` (`samplerealm` with no keys or page set), and runs the unit tests and pluginval, which opens
+the editor. It runs on every push to `main`, or by hand: **Actions → CI → Run workflow** on GitHub, or `gh workflow run ci.yml`.
 
-Each run's page lists the plugins under **Artifacts** for 30 days: `JuceStarter-macOS.tar.gz` (VST3
+Each run's page lists the default build's plugins under **Artifacts** for 30 days: `JuceStarter-macOS.tar.gz` (VST3
 and AU) and `JuceStarter-Windows.tar.gz` (VST3). They are unsigned.
 
 ## Editor and Web Demo
@@ -149,8 +149,8 @@ The demo needs Emscripten (`brew install emscripten`).
 | Serve the demo with live reload at http://localhost:8099 | `cd ui && npm run serve` |
 | Typecheck and test the UI on their own | `cd ui && npm run typecheck && npm test` |
 
-- The demo builds to `wasm/build-wasm/<company>-<project>-<version>/`, named from `COMPANY_NAME`
-  (one word), `project()` and `VERSION` in `CMakeLists.txt`. Upload that folder; the site embeds its `index.html` in an iframe.
+- The demo builds to `wasm/build-wasm/<company>-<project>-<version>/`, named from `PLUGIN_COMPANY_NAME`
+  (one word) and `project()`'s name and version in `CMakeLists.txt`. Upload that folder; the site embeds its `index.html` in an iframe.
   [`wasm.yml`](.github/workflows/wasm.yml) builds the same folder on GitHub as an artifact of that name, on every push to `main` or by hand.
 - The demo's input is made by `ui/src/demo/loop.ts`. For a recording, add it to
   `ui/public/demo/` as AAC (`.m4a`) so Safari can decode it, and decode it in `startAudio`.
@@ -188,50 +188,84 @@ because the VST3 folder needs administrator rights.
 
 ## Customization
 
-Edit `CMakeLists.txt` to customize:
+A new plugin sets these at the top of `CMakeLists.txt`:
 
 ```cmake
-project(JuceStarter)  # Change project name; also names the web demo folder
-
-juce_add_plugin(${PROJECT_NAME}
-    COMPANY_NAME MyCompanyName            # Your company name
-    PLUGIN_MANUFACTURER_CODE Mycn         # 4-char manufacturer ID
-    PLUGIN_CODE Plgn                      # 4-char unique plugin ID
-    VERSION 0.0.1                         # Version number
-    FORMATS VST3 AU Standalone            # Plugin formats to build
-    # ... other options
-)
+project(JuceStarter VERSION 0.0.1)    # The plugin's name, and its version
+set(PLUGIN_COMPANY_NAME CompanyName)  # One word
+set(PLUGIN_MANUFACTURER_CODE Cmpy)    # Four characters, a capital then lower case: the same for all your plugins
+set(PLUGIN_CODE Plgn)                 # Four characters, a capital then lower case: this plugin's own
+set(PLUGIN_IS_SYNTH FALSE)            # TRUE for an instrument, which then takes MIDI and has no input
 ```
 
-`COMPANY_NAME` and `PRODUCT_NAME` also salt the machine code and name the licence file
-(`<COMPANY_NAME>/<PRODUCT_NAME>.licence`), so neither can change once the plugin has shipped. A
-licence is for one plugin on one machine.
+Then, by hand:
 
-The licence signing keys the plugin trusts come from the `LICENCE_KEYS` environment variable, read
-when CMake configures. A build folder remembers the keys it was last given, so only its first
-configure needs the variable; to change them, configure with the variable set. With no keys, no
-licence verifies; if a `.env` exists, configuring fails instead, so a forgotten `source .env` is caught.
+- `STORAGE_KEY` in `ui/src/demo/index.tsx`, where the demo keeps a visitor's presets. Two demos on one site
+  with the same key share them.
+- With `PLUGIN_LICENSING=moonbase`, the product's values and the panel's colours in `Source/MoonbaseLicence.cpp`.
+
+A preset file ends in the project's name in lower case, here `.jucestarter`, so the files in `Assets/Presets` are
+renamed with the project, or replaced by the plugin's own.
+
+Once a plugin has shipped, only its version changes. Hosts find it in saved sessions by the two codes, and the
+company and plugin names also name the licence file and salt the machine code of a `samplerealm` licence.
+
+The formats built, and the options a plugin seldom changes, are in `juce_add_plugin` below those.
+
+## Licensing
+
+`PLUGIN_LICENSING` says how the plugin is licensed. A build folder keeps what it was last given.
+
+| | |
+|---|---|
+| `none` | The default. No licensing code is built in |
+| `samplerealm` | Your website's own licence, verified by SampleRealm-Modules and asked for by the activation bar. The plugin works fully without one |
+| `moonbase` | [Moonbase](https://moonbase.sh), with its JUCE module and its screens. The plugin is silent without a licence |
 
 ```bash
-cp .env.example .env   # then fill in LICENCE_KEYS; .env is ignored by git
+cmake --preset release -DPLUGIN_LICENSING=moonbase
+```
+
+### samplerealm
+
+`-DPLUGIN_REQUIRE_ACTIVATION=ON` asks for the same, and the build folder keeps it as `PLUGIN_LICENSING=samplerealm`.
+
+```bash
+cp .env.example .env   # then fill in LICENCE_KEYS and ACTIVATION_URL; .env is ignored by git
 source .env            # before configuring
 ```
 
-Activation is off by default. To show the activation bar until the machine has a licence, set
-`ACTIVATION_URL` in `.env` to your website's page and configure with:
-
-```bash
-cmake --preset release -DPLUGIN_REQUIRE_ACTIVATION=ON   # fails without LICENCE_KEYS and ACTIVATION_URL
-```
-
-- The plugin works fully without a licence; only the bar shows.
+- `LICENCE_KEYS` are the licence signing keys the plugin trusts, and `ACTIVATION_URL` your website's activation page.
+  Both are read when CMake configures. A build folder remembers what it was last given, so only its first
+  configure needs them; to change them, configure with them set.
+- Without them the plugin still builds, with a warning for each: no licence verifies, and Activate has no page to
+  open. If a `.env` has one that isn't set, configuring fails, so a forgotten `source .env` is caught.
+- The licence is `<COMPANY_NAME>/<PRODUCT_NAME>.licence`, for one plugin on one machine.
 - Activate opens the page with the machine's code for this plugin. The page sends the licence back to the plugin on
   `127.0.0.1`, or the user copies it and clicks Paste, or downloads it and clicks Import.
 - A sandboxed host, such as GarageBand, keeps its own licence file, so it is activated once itself.
 
-To tell users when the website has a newer version, set `UPDATE_URL` in `.env` to the plugin's page there,
-as `https://example.com/plugins/example`. It is read and remembered like `LICENCE_KEYS`, until it is taken out of
-`.env`; unset, the plugin never asks.
+### moonbase
+
+- The account's address and public key and the product's id, from Moonbase's dashboard, go at the top of
+  `Source/MoonbaseLicence.cpp`. None is a secret. While one is empty the panel says which, and the plugin is silent.
+  The API key never goes in the plugin.
+- Without a licence the output fades to silence and Moonbase's panel shows in place of the editor. With one,
+  "Licence" in the "..." menu shows it.
+- The output plays while Moonbase first reads the stored licence, so a licensed plugin never starts silent.
+- The plugin never starts a trial itself. The panel's button opens the activation page in the browser, which activates
+  a licence or starts the trial.
+- A licence lasts 14 days without Moonbase being reached.
+- The panel's colours and font are set in `Source/MoonbaseLicence.cpp`, as the editor's are in `ui/src/styles.css`.
+- Moonbase's panel offers a newer release, so `UPDATE_URL` isn't used.
+- The unit tests run licensed and never ask Moonbase. pluginval runs unlicensed.
+- Moonbase's module is pinned by commit in `CMakeLists.txt`.
+
+## Update notices
+
+Not with `moonbase`. To tell users when the website has a newer version, set `UPDATE_URL` in `.env` to the plugin's
+page there, as `https://example.com/plugins/example`. It is read and remembered like `LICENCE_KEYS`, until it is
+taken out of `.env`; unset, the plugin never asks.
 
 - Once a day at most, after an editor opens, the plugin asks `<UPDATE_URL>/version` for `{"version":"0.0.2"}`.
 - A newer version puts a dot on the "..." button and "v0.0.2 available" in its menu, which opens `UPDATE_URL`.
@@ -239,7 +273,9 @@ as `https://example.com/plugins/example`. It is read and remembered like `LICENC
 - "Check for updates" in the menu turns it off. What it heard is kept in `<COMPANY_NAME>/<PRODUCT_NAME>.updates`.
 - The unit tests never ask. pluginval does in a build with `UPDATE_URL`, as it opens editors.
 
-The licensing code, the web demo's shell and its build come from
+## Shared code
+
+The editor's shared parts, the `samplerealm` licence, the update notices, the web demo's shell and its build come from
 [SampleRealm-Modules](https://github.com/nmorgan94/SampleRealm-Modules). One line in
 `ui/package.json` says which copy the plugin, wasm and web builds all use:
 

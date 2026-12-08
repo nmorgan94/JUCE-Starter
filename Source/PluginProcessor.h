@@ -1,12 +1,21 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <licensing/licensing.h>
+#include <editor/editor.h>
 #include <samplerealm/PeakMeter.h>
 #include "Parameters.h"
 #include "dsp/Effect.h"
-#include <activation/activation.h>
-#include <updates/updates.h>
+#include "MoonbaseLicence.h"
+
+// Only with PLUGIN_LICENSING=samplerealm
+#if JUCE_MODULE_AVAILABLE_activation
+ #include <activation/activation.h>
+#endif
+
+// Not with PLUGIN_LICENSING=moonbase
+#if JUCE_MODULE_AVAILABLE_updates
+ #include <updates/updates.h>
+#endif
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -56,14 +65,15 @@ public:
 
     static PresetManager::Config createPresetConfig();
 
-    // Editors show the activation bar only in a build that asks for it
-    static constexpr bool requiresActivation = PLUGIN_REQUIRE_ACTIVATION;
-
+   #if JUCE_MODULE_AVAILABLE_activation
     // Made on first use, by an editor: it reads the licence file
     licensing::Activation& getActivation();
+   #endif
 
+   #if JUCE_MODULE_AVAILABLE_updates
     // Made on first use, by an editor: it reads its file, and asks the website only once an editor opens
     updates::UpdateCheck& getUpdateCheck();
+   #endif
 
 private:
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "Parameters",
@@ -74,8 +84,17 @@ private:
 
     PeakMeter outputMeter { getTotalNumOutputChannels() };
 
+   #if JUCE_MODULE_AVAILABLE_activation
     std::unique_ptr<licensing::Activation> activation;
+   #endif
+
+   #if JUCE_MODULE_AVAILABLE_updates
     std::unique_ptr<updates::UpdateCheck> updateCheck;
+   #endif
+
+   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+    MoonbaseLicence licence;
+   #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 };

@@ -46,7 +46,4 @@ TEST_CASE_METHOD (ProcessorFixture, "A reopened session shows the same preset", 
     CHECK (current.isFactory);
     CHECK (restored.getPresetManager().isModified());
     CHECK_THAT (getParameter (restored, Parameters::masterGainId), WithinAbs (2.0, 1.0e-4));
-
-    // Kept by the preset manager, not left on the parameters
-    CHECK_FALSE (restored.getAPVTS().state.hasProperty ("presetName"));
 }

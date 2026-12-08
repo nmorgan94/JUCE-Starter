@@ -3,8 +3,14 @@ cmake_minimum_required(VERSION 3.25)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "" FORCE)
 set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING "" FORCE)
 
-# Change to your project name
-project(JuceStarter)
+# What a new plugin sets. Once it has shipped, only the version changes
+project(JuceStarter VERSION 0.0.1)
+set(PLUGIN_COMPANY_NAME CompanyName)
+# Four characters each, a capital then lower case. Hosts tell plugins apart by them
+set(PLUGIN_MANUFACTURER_CODE Cmpy)
+set(PLUGIN_CODE Plgn)
+# TRUE for an instrument, which then takes MIDI
+set(PLUGIN_IS_SYNTH FALSE)
 
 # Enables `ctest`
 enable_testing()
@@ -34,7 +40,27 @@ else()
 endif()
 option(PLUGIN_COPY_AFTER_BUILD "Copy the plugin into the system plug-in folders after building" ${copyDefault})
 
-option(PLUGIN_REQUIRE_ACTIVATION "Show the activation bar until this machine has a licence" OFF)
+# none, samplerealm (the website's own licence, asked for by the activation bar) or moonbase
+set(licensingChoices none samplerealm moonbase)
+set(PLUGIN_LICENSING "none" CACHE STRING "How the plugin is licensed")
+set_property(CACHE PLUGIN_LICENSING PROPERTY STRINGS ${licensingChoices})
+
+if(NOT PLUGIN_LICENSING IN_LIST licensingChoices)
+    list(JOIN licensingChoices ", " licensingChoicesText)
+    message(FATAL_ERROR "PLUGIN_LICENSING is one of ${licensingChoicesText}, not: ${PLUGIN_LICENSING}")
+endif()
+
+# -DPLUGIN_REQUIRE_ACTIVATION=ON is another way to ask for samplerealm. The build folder keeps only
+# PLUGIN_LICENSING, so a later -DPLUGIN_LICENSING decides
+if(PLUGIN_REQUIRE_ACTIVATION)
+    unset(PLUGIN_REQUIRE_ACTIVATION CACHE)
+
+    if(PLUGIN_LICENSING STREQUAL "moonbase")
+        message(FATAL_ERROR "PLUGIN_REQUIRE_ACTIVATION is the samplerealm licence, so it can't be ON with PLUGIN_LICENSING=moonbase")
+    endif()
+
+    set_property(CACHE PLUGIN_LICENSING PROPERTY VALUE samplerealm)
+endif()
 
 juce_add_plugin(${PROJECT_NAME}
         NEEDS_WEB_BROWSER
@@ -42,11 +68,11 @@ juce_add_plugin(${PROJECT_NAME}
         NEEDS_WEBVIEW2
           TRUE
         COMPANY_NAME
-          CompanyName
+          ${PLUGIN_COMPANY_NAME}
         IS_SYNTH
-          FALSE
+          ${PLUGIN_IS_SYNTH}
         NEEDS_MIDI_INPUT
-          FALSE
+          ${PLUGIN_IS_SYNTH}
         NEEDS_MIDI_OUTPUT
           FALSE
         IS_MIDI_EFFECT
@@ -58,11 +84,11 @@ juce_add_plugin(${PROJECT_NAME}
         COPY_PLUGIN_AFTER_BUILD
           ${PLUGIN_COPY_AFTER_BUILD}
         PLUGIN_MANUFACTURER_CODE
-          Cmpy
+          ${PLUGIN_MANUFACTURER_CODE}
         PLUGIN_CODE
-          Plgn
-        VERSION 
-          0.0.1
+          ${PLUGIN_CODE}
+        VERSION
+          ${PROJECT_VERSION}
         FORMATS
           VST3
           AU
@@ -83,35 +109,43 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SourceFiles})
 # Make the SourceFiles buildable
 target_sources(${PROJECT_NAME} PRIVATE ${SourceFiles})
 
-include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Core.cmake)
+# The code every plugin shares, and the editor: ui/ built into the plugin
+include(${SampleRealm-Modules_SOURCE_DIR}/cmake/SampleRealm.cmake)
 add_plugin_core(${PROJECT_NAME})
+add_webview_ui(${PROJECT_NAME})
 
 # These are some toggleable options from the JUCE CMake API
 target_compile_definitions(${PROJECT_NAME}
     PRIVATE
-        PLUGIN_REQUIRE_ACTIVATION=$<BOOL:${PLUGIN_REQUIRE_ACTIVATION}>
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-# The editor: ui/ built into the plugin
-include(${SampleRealm-Modules_SOURCE_DIR}/cmake/WebUi.cmake)
-add_webview_ui(${PROJECT_NAME})
+# A preset file ends in the project's name, in lower case
+string(TOLOWER ".${PROJECT_NAME}" presetExtension)
+target_compile_definitions(${PROJECT_NAME} PRIVATE PLUGIN_PRESET_EXTENSION="${presetExtension}")
 
 # The factory presets. The page brings its own font, manual and images
 file(GLOB_RECURSE PresetFiles
     CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Presets/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Presets/*${presetExtension}"
 )
 
 if(NOT PresetFiles)
-    message(FATAL_ERROR "Assets/Presets is empty: the plugin needs at least one factory preset")
+    message(FATAL_ERROR "No ${presetExtension} files in Assets/Presets: the plugin needs at least one factory preset")
+endif()
+
+set(AssetFiles ${PresetFiles})
+
+# Moonbase's panel is drawn by JUCE, not the page
+if(PLUGIN_LICENSING STREQUAL "moonbase")
+    list(APPEND AssetFiles "${CMAKE_CURRENT_SOURCE_DIR}/Assets/OrbitronVariable.ttf")
 endif()
 
 juce_add_binary_data(${PROJECT_NAME}_Assets
     HEADER_NAME "BinaryData.h"
     NAMESPACE BinaryData
-    SOURCES ${PresetFiles}
+    SOURCES ${AssetFiles}
 )
 
 # JUCE libraries to bring into our project
@@ -119,6 +153,7 @@ target_link_libraries(${PROJECT_NAME}
     PRIVATE
         ${PROJECT_NAME}_Assets
         juce::juce_audio_utils
+        samplerealm::webview_editor
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -142,13 +177,31 @@ if(WIN32)
         COMMENT "Installing VST3 into ${vst3CopyDir}")
 endif()
 
-# Presets and activation for the editor, with licensing
-include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Activation.cmake)
-add_plugin_activation(${PROJECT_NAME})
+if(PLUGIN_LICENSING STREQUAL "samplerealm")
+    include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Licensing.cmake)
+    target_link_libraries(${PROJECT_NAME} PRIVATE samplerealm::activation)
+elseif(PLUGIN_LICENSING STREQUAL "moonbase")
+    # Release 4.16.1, by commit so a moved tag can't change it
+    CPMAddPackage(
+      NAME
+        moonbase-cpp
+      GIT_TAG
+        bb5ccc7d91d886b1bd6b5f0dc10dc6b0dcd2b306
+      GITHUB_REPOSITORY
+        Moonbase-sh/moonbase-cpp
+      DOWNLOAD_ONLY
+        YES
+    )
 
-# Tells the user when the website has a newer version
-include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Updates.cmake)
-add_plugin_updates(${PROJECT_NAME})
+    juce_add_module("${moonbase-cpp_SOURCE_DIR}/modules/moonbase_licensing")
+    target_link_libraries(${PROJECT_NAME} PRIVATE moonbase_licensing)
+endif()
+
+# Tells the user when the website has a newer version. Moonbase tells of its own releases
+if(NOT PLUGIN_LICENSING STREQUAL "moonbase")
+    include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Updates.cmake)
+    target_link_libraries(${PROJECT_NAME} PRIVATE samplerealm::updates)
+endif()
 
 include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Pluginval.cmake)
 add_pluginval_tests(${PROJECT_NAME})
