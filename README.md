@@ -202,7 +202,7 @@ Then, by hand:
 
 - `STORAGE_KEY` in `ui/src/demo/index.tsx`, where the demo keeps a visitor's presets. Two demos on one site
   with the same key share them.
-- With `PLUGIN_LICENSING=moonbase`, the product's values and the panel's colours in `Source/MoonbaseLicence.cpp`.
+- With `PLUGIN_LICENSING=moonbase`, the product's values and the panel's colours in `Source/MoonbaseLicence.cpp`, and its logo, `Assets/Logo.svg`.
 
 A preset file ends in the project's name in lower case, here `.jucestarter`, so the files in `Assets/Presets` are
 renamed with the project, or replaced by the plugin's own.
@@ -250,13 +250,21 @@ source .env            # before configuring
 - The account's address and public key and the product's id, from Moonbase's dashboard, go at the top of
   `Source/MoonbaseLicence.cpp`. None is a secret. While one is empty the panel says which, and the plugin is silent.
   The API key never goes in the plugin.
+- `PLUGIN_OFFLINE_PAGE` in `CMakeLists.txt` is the web page the panel names for offline activation, where a machine
+  file is swapped for a licence file. While it is empty the panel names Moonbase's own.
+- `PLUGIN_IS_FREE` in `CMakeLists.txt` is `TRUE` for a plugin that costs nothing, as it is to begin with: the panel
+  says so and offers no trial. A free plugin still needs activating. Set it to `FALSE` for one that is sold.
 - Without a licence the output fades to silence and Moonbase's panel shows in place of the editor. With one,
   "Licence" in the "..." menu shows it.
 - The output plays while Moonbase first reads the stored licence, so a licensed plugin never starts silent.
-- The plugin never starts a trial itself. The panel's button opens the activation page in the browser, which activates
-  a licence or starts the trial.
-- A licence lasts 14 days without Moonbase being reached.
+- The panel's button opens the activation page in the browser, which activates a licence or starts the trial. The
+  plugin asks for the trial itself only when Moonbase refuses its stored licence, as when the computer was removed
+  from it, and only on a computer where a trial has already run: it then goes back to what is left of that trial.
+- The licence is kept beside the presets, in the user's application data folder under the company and plugin names.
+- A licence lasts 14 days without Moonbase being reached. A loaded plugin checks it online at most once a day, as
+  Moonbase bills each check, so a removed computer or an ended trial can take a day to lock.
 - The panel's colours and font are set in `Source/MoonbaseLicence.cpp`, as the editor's are in `ui/src/styles.css`.
+  Its logo is `Assets/Logo.svg`: replace it with your own, without CSS classes or `xlink`, which JUCE may not read.
 - Moonbase's panel offers a newer release, so `UPDATE_URL` isn't used.
 - The unit tests run licensed and never ask Moonbase. pluginval runs unlicensed.
 - Moonbase's module is pinned by commit in `CMakeLists.txt`.

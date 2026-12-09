@@ -14,7 +14,13 @@ namespace
     constexpr auto productId = "";
     constexpr auto publicKey = "";
 
+    // A plugin that costs nothing offers no trial
+    constexpr bool isFree = PLUGIN_IS_FREE;
+
     std::optional<bool> offlineLicensed;
+
+    // By any instance, until one holds a licence
+    bool askedForTrial = false;
 
     struct Typefaces
     {
@@ -32,12 +38,36 @@ namespace
             config.publicKey = publicKey;
         }
 
+        // Moonbase's own page while empty
+        config.activationUrl = juce::URL (PLUGIN_OFFLINE_PAGE);
+
         // How long a licence lasts without Moonbase being reached
         config.onlineGracePeriod = std::chrono::hours (24 * 14);
+
+        // Each check is billed. Activating and starting a trial don't wait for it
+        config.onlineCheckInterval = std::chrono::hours (24);
+
+        // Beside the presets. Moonbase's own place on a Mac is outside Application Support
+        config.licenseFile = PresetManager::getDefaultUserDirectory (JucePlugin_Manufacturer, JucePlugin_Name)
+                                 .getSiblingFile ("license.mb");
+
+        // The button's page also starts the trial of a plugin that is sold
+        if (isFree)
+        {
+            config.strings.welcomeBody = JucePlugin_Name " is free. Activate it through your " JucePlugin_Manufacturer " account.";
+            config.strings.activateOnline = "Activate";
+        }
+        else
+        {
+            config.strings.welcomeBody = "Start a free trial or activate your license through your " JucePlugin_Manufacturer " account.";
+            config.strings.activateOnline = "Try or activate";
+        }
 
         // As ui/src/styles.css
         const juce::Colour background (0xff0d0916), widget (0xff1a1530), thumb (0xffa855f7), accent (0xffec4899);
 
+        // In place of the mark Moonbase draws
+        config.logo = juce::Drawable::createFromImageData (BinaryData::Logo_svg, BinaryData::Logo_svgSize);
         config.accent = thumb;
         config.palette.backgroundTop = widget;
         config.palette.backgroundMid = background;
@@ -81,7 +111,8 @@ namespace
 }
 
 MoonbaseLicence::MoonbaseLicence()
-    : controller (makeConfig())
+    : controller (makeConfig()),
+      trialStarted (controller.config().resolvedLicenseFile().getSiblingFile ("trial-started"))
 {
     if (offlineLicensed.has_value())
     {
@@ -100,6 +131,35 @@ void MoonbaseLicence::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     // Moonbase's first read of the stored licence. A product that isn't set has none
     checking = controller.screen() == ActivationController::Screen::Loading;
+
+    if (const auto& licence = controller.license())
+    {
+        askedForTrial = false;
+
+        if (licence->trial)
+            trialStarted.create();
+
+        return;
+    }
+
+    if (isFree || askedForTrial)
+        return;
+
+    // A computer taken off its licence gets back what is left of a trial it had started. Moonbase removes a
+    // licence that was revoked and keeps any other it refuses, which a trial must not replace
+    const auto revoked = controller.lockReason() == LockReason::Invalid
+                         && ! controller.config().resolvedLicenseFile().existsAsFile();
+
+    if (! revoked || ! trialStarted.existsAsFile())
+        return;
+
+    askedForTrial = true;
+    controller.requestTrial ([this] (bool started, const juce::String&)
+    {
+        // Back to why the licence was refused, and the button
+        if (! started && controller.screen() == ActivationController::Screen::Error)
+            controller.showWelcome();
+    });
 }
 
 bool MoonbaseLicence::open() const
