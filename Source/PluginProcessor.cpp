@@ -120,8 +120,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     juce::ignoreUnused (samplesPerBlock);
     effect.prepare (sampleRate);
 
-   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
-    licence.prepare (sampleRate);
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    licence.prepare (sampleRate, getTotalNumOutputChannels(), samplesPerBlock);
    #endif
 }
 
@@ -183,10 +183,15 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         return *apvts.getRawParameterValue (spec.id);
     }));
 
+    // Without a licence the input goes on as it came, which for an instrument is silence
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    licence.keepInput (buffer, totalNumInputChannels);
+   #endif
+
     effect.process (buffer, Transport::from (getPlayHead()));
 
-   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
-    licence.process (buffer);
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    licence.restoreInput (buffer);
    #endif
 
     outputMeter.process (buffer);
@@ -237,7 +242,7 @@ juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
     plugin.updates = &getUpdateCheck();
    #endif
 
-   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+   #if JUCE_MODULE_AVAILABLE_moonbase
     licence.addTo (plugin);
    #endif
 

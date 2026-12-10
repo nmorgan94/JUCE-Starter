@@ -202,7 +202,7 @@ Then, by hand:
 
 - `STORAGE_KEY` in `ui/src/demo/index.tsx`, where the demo keeps a visitor's presets. Two demos on one site
   with the same key share them.
-- With `PLUGIN_LICENSING=moonbase`, the product's values and the panel's colours in `Source/MoonbaseLicence.cpp`, and its logo, `Assets/Logo.svg`.
+- With `PLUGIN_LICENSING=moonbase`, the `PLUGIN_MOONBASE_...` values below those in `CMakeLists.txt`, and the panel's logo, `Assets/Logo.svg`.
 
 A preset file ends in the project's name in lower case, here `.jucestarter`, so the files in `Assets/Presets` are
 renamed with the project, or replaced by the plugin's own.
@@ -220,7 +220,7 @@ The formats built, and the options a plugin seldom changes, are in `juce_add_plu
 |---|---|
 | `none` | The default. No licensing code is built in |
 | `samplerealm` | Your website's own licence, verified by SampleRealm-Modules and asked for by the activation bar. The plugin works fully without one |
-| `moonbase` | [Moonbase](https://moonbase.sh), with its JUCE module and its screens. The plugin is silent without a licence |
+| `moonbase` | [Moonbase](https://moonbase.sh), with its JUCE module and its screens. Without a licence an instrument is silent and an effect passes its input on |
 
 ```bash
 cmake --preset release -DPLUGIN_LICENSING=moonbase
@@ -247,27 +247,31 @@ source .env            # before configuring
 
 ### moonbase
 
-- The account's address and public key and the product's id, from Moonbase's dashboard, go at the top of
-  `Source/MoonbaseLicence.cpp`. None is a secret. While one is empty the panel says which, and the plugin is silent.
-  The API key never goes in the plugin.
+- The account's address, the product's id and the account's public key, from Moonbase's dashboard, go at the top of
+  `CMakeLists.txt`: `PLUGIN_MOONBASE_ENDPOINT`, `PLUGIN_MOONBASE_PRODUCT`, and `PLUGIN_MOONBASE_PUBLIC_KEY`, a file
+  holding the key as the dashboard gives it. None is a secret. While one is empty the panel says which, and the
+  plugin is unlicensed. The API key never goes in the plugin.
+- The code is SampleRealm-Modules' `MoonbaseLicence`, built in by `add_moonbase_licence`. A setting left out of that
+  call takes SampleRealm's own, so keep each one there.
 - `PLUGIN_OFFLINE_PAGE` in `CMakeLists.txt` is the web page the panel names for offline activation, where a machine
   file is swapped for a licence file. While it is empty the panel names Moonbase's own.
 - `PLUGIN_IS_FREE` in `CMakeLists.txt` is `TRUE` for a plugin that costs nothing, as it is to begin with: the panel
   says so and offers no trial. A free plugin still needs activating. Set it to `FALSE` for one that is sold.
-- Without a licence the output fades to silence and Moonbase's panel shows in place of the editor. With one,
-  "Licence" in the "..." menu shows it.
-- The output plays while Moonbase first reads the stored licence, so a licensed plugin never starts silent.
+- Without a licence Moonbase's panel shows in place of the editor, an effect fades to its input as it came, and an
+  instrument (`PLUGIN_IS_SYNTH`) fades to silence. With one, "Licence" in the "..." menu shows it.
+- The plugin plays while Moonbase first reads the stored licence, so a licensed one never starts locked.
 - The panel's button opens the activation page in the browser, which activates a licence or starts the trial. The
   plugin asks for the trial itself only when Moonbase refuses its stored licence, as when the computer was removed
   from it, and only on a computer where a trial has already run: it then goes back to what is left of that trial.
 - The licence is kept beside the presets, in the user's application data folder under the company and plugin names.
 - A licence lasts 14 days without Moonbase being reached. A loaded plugin checks it online at most once a day, as
   Moonbase bills each check, so a removed computer or an ended trial can take a day to lock.
-- The panel's colours and font are set in `Source/MoonbaseLicence.cpp`, as the editor's are in `ui/src/styles.css`.
-  Its logo is `Assets/Logo.svg`: replace it with your own, without CSS classes or `xlink`, which JUCE may not read.
+- The panel's colours are `PLUGIN_MOONBASE_COLOURS` in `CMakeLists.txt`, as the editor's are in `ui/src/styles.css`.
+  Its font is Orbitron, from the modules. Its logo is `Assets/Logo.svg`: replace it with your own, without CSS
+  classes or `xlink`, which JUCE may not read.
 - Moonbase's panel offers a newer release, so `UPDATE_URL` isn't used.
 - The unit tests run licensed and never ask Moonbase. pluginval runs unlicensed.
-- Moonbase's module is pinned by commit in `CMakeLists.txt`.
+- Moonbase's module is pinned by commit in the modules' `cmake/Moonbase.cmake`.
 
 ## Update notices
 

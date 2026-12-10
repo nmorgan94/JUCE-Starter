@@ -3,25 +3,33 @@
 #include "TestHelpers.h"
 
 // Only with PLUGIN_LICENSING=moonbase. The other tests run licensed
-#if JUCE_MODULE_AVAILABLE_moonbase_licensing
+#if JUCE_MODULE_AVAILABLE_moonbase
 
 using namespace TestHelpers;
 
 //==============================================================================
-TEST_CASE ("Without a licence the output is silent", "[licence]")
+TEST_CASE ("Without a licence an effect passes its input on, and an instrument is silent", "[licence]")
 {
-    MoonbaseLicence::stayOffline (false);
-    const juce::ScopeGuard licensedAgain { [] { MoonbaseLicence::stayOffline (true); } };
+    const Unlicensed noLicence;
 
     ProcessorFixture unlicensed;
+    setParameter (unlicensed.processor, Parameters::masterGainId, -6.0f);
 
-    auto buffer = makeConstantBuffer (2, blockSize, 0.5f);
+    constexpr float input = 0.5f;
+    auto buffer = makeConstantBuffer (2, blockSize, input);
     process (unlicensed.processor, buffer);
+
+   #if JucePlugin_IsSynth
+    constexpr float expected = 0.0f;
+   #else
+    constexpr float expected = input;
+   #endif
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
-        CHECK (buffer.getMagnitude (channel, 0, blockSize) == 0.0f);
-        CHECK (unlicensed.processor.getOutputMeter().readAndReset (channel) == 0.0f);
+        CHECK (juce::exactlyEqual (buffer.getSample (channel, 0), expected));
+        CHECK (juce::exactlyEqual (buffer.getSample (channel, blockSize - 1), expected));
+        CHECK (juce::exactlyEqual (unlicensed.processor.getOutputMeter().readAndReset (channel), expected));
     }
 }
 

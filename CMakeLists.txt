@@ -11,8 +11,15 @@ set(PLUGIN_MANUFACTURER_CODE Cmpy)
 set(PLUGIN_CODE Plgn)
 # TRUE for an instrument, which then takes MIDI
 set(PLUGIN_IS_SYNTH FALSE)
+# With moonbase, from its dashboard: the account's address, as https://example.moonbase.sh, the product's id, and
+# a file holding the account's public key, as Assets/PublicKey.pem. None is a secret
+set(PLUGIN_MOONBASE_ENDPOINT "")
+set(PLUGIN_MOONBASE_PRODUCT "")
+set(PLUGIN_MOONBASE_PUBLIC_KEY "")
 # With moonbase, the page that swaps a machine file for a licence file. Moonbase's own while empty
 set(PLUGIN_OFFLINE_PAGE "")
+# With moonbase, the panel's background, widget, thumb and accent, as ui/src/styles.css
+set(PLUGIN_MOONBASE_COLOURS 0xff0d0916 0xff1a1530 0xffa855f7 0xffec4899)
 # With moonbase, TRUE for a plugin that costs nothing, which its panel then says, and offers no trial
 set(PLUGIN_IS_FREE TRUE)
 
@@ -139,19 +146,10 @@ if(NOT PresetFiles)
     message(FATAL_ERROR "No ${presetExtension} files in Assets/Presets: the plugin needs at least one factory preset")
 endif()
 
-set(AssetFiles ${PresetFiles})
-
-# Moonbase's panel is drawn by JUCE, not the page
-if(PLUGIN_LICENSING STREQUAL "moonbase")
-    list(APPEND AssetFiles
-        "${CMAKE_CURRENT_SOURCE_DIR}/Assets/OrbitronVariable.ttf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Logo.svg")
-endif()
-
 juce_add_binary_data(${PROJECT_NAME}_Assets
     HEADER_NAME "BinaryData.h"
     NAMESPACE BinaryData
-    SOURCES ${AssetFiles}
+    SOURCES ${PresetFiles}
 )
 
 # JUCE libraries to bring into our project
@@ -187,23 +185,16 @@ if(PLUGIN_LICENSING STREQUAL "samplerealm")
     include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Licensing.cmake)
     target_link_libraries(${PROJECT_NAME} PRIVATE samplerealm::activation)
 elseif(PLUGIN_LICENSING STREQUAL "moonbase")
-    # Release 4.16.1, by commit so a moved tag can't change it
-    CPMAddPackage(
-      NAME
-        moonbase-cpp
-      GIT_TAG
-        bb5ccc7d91d886b1bd6b5f0dc10dc6b0dcd2b306
-      GITHUB_REPOSITORY
-        Moonbase-sh/moonbase-cpp
-      DOWNLOAD_ONLY
-        YES
-    )
-
-    juce_add_module("${moonbase-cpp_SOURCE_DIR}/modules/moonbase_licensing")
-    target_link_libraries(${PROJECT_NAME} PRIVATE moonbase_licensing)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE
-        PLUGIN_OFFLINE_PAGE="${PLUGIN_OFFLINE_PAGE}"
-        PLUGIN_IS_FREE=$<BOOL:${PLUGIN_IS_FREE}>)
+    # Moonbase's JUCE module and panel. A setting left out would be SampleRealm's
+    include(${SampleRealm-Modules_SOURCE_DIR}/cmake/Moonbase.cmake)
+    add_moonbase_licence(${PROJECT_NAME}
+        ENDPOINT "${PLUGIN_MOONBASE_ENDPOINT}"
+        PRODUCT_ID "${PLUGIN_MOONBASE_PRODUCT}"
+        PUBLIC_KEY "${PLUGIN_MOONBASE_PUBLIC_KEY}"
+        OFFLINE_PAGE "${PLUGIN_OFFLINE_PAGE}"
+        FREE ${PLUGIN_IS_FREE}
+        LOGO "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Logo.svg"
+        COLOURS ${PLUGIN_MOONBASE_COLOURS})
 endif()
 
 # Tells the user when the website has a newer version. Moonbase tells of its own releases

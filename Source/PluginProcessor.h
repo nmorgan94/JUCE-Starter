@@ -5,7 +5,11 @@
 #include <samplerealm/PeakMeter.h>
 #include "Parameters.h"
 #include "dsp/Effect.h"
-#include "MoonbaseLicence.h"
+
+// Only with PLUGIN_LICENSING=moonbase
+#if JUCE_MODULE_AVAILABLE_moonbase
+ #include <moonbase/moonbase.h>
+#endif
 
 // Only with PLUGIN_LICENSING=samplerealm
 #if JUCE_MODULE_AVAILABLE_activation
@@ -92,7 +96,7 @@ private:
     std::unique_ptr<updates::UpdateCheck> updateCheck;
    #endif
 
-   #if JUCE_MODULE_AVAILABLE_moonbase_licensing
+   #if JUCE_MODULE_AVAILABLE_moonbase
     MoonbaseLicence licence;
    #endif
 
